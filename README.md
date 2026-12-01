@@ -90,6 +90,12 @@ docker compose exec backend python manage.py makemigrations   # generate migrati
 docker compose exec backend python manage.py migrate         # apply migrations
 ```
 
+For package sync issues run the following command
+```bash
+docker compose run --rm --entrypoint uv web sync --locked --no-install-project --no-dev
+```
+
+
 Open a shell inside the container (you land in `/app` with the venv on PATH;
 exit with `exit` or Ctrl+D):
 
