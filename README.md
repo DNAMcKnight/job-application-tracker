@@ -5,7 +5,7 @@ Django + Django REST Framework backend for tracking job applications.
 ## Stack
 
 - Python 3.12 / Django 6.1 / Django REST Framework
-- SQLite (default; no external database needed)
+- Postgres (default; no external database needed)
 - [uv](https://docs.astral.sh/uv/) for dependency management
 - Docker Compose for containerized runs
 
@@ -34,9 +34,13 @@ with safe dev defaults:
 
 | Variable              | Purpose                        | Default                              |
 | --------------------- | ------------------------------ | ------------------------------------ |
-| `DJANGO_SECRET_KEY`   | Django signing key             | insecure fallback (dev only)         |
+| `DATABASE_URL` | Postgres connection string (`db` in Compose, `localhost` for bare metal) | `postgres://…@db:5432/…`          |
+| `DJANGO_SECRET_KEY`   | Django signing key             | — (required in `.env`)               |
 | `DJANGO_DEBUG`        | Debug mode on/off              | `true`                               |
 | `DJANGO_ALLOWED_HOSTS`| Comma-separated host list      | `localhost,127.0.0.1`                |
+| `POSTGRES_USER`       | Postgres user (db service)     | — (required in `.env`)               |
+| `POSTGRES_PASSWORD`   | Postgres password (db service) | — (required in `.env`)               |
+| `POSTGRES_DB`         | Postgres database name         | — (required in `.env`)               |
 
 `.env` is git-ignored (`.gitignore` lines for `.env` / `.env.*`) and excluded
 from Docker image builds via `backend/.dockerignore`. Create it from the
@@ -66,9 +70,20 @@ docker compose up --build
 
 Stop with `Ctrl+C` or `docker compose down`.
 
+### Starting from a fresh database
+
+`docker compose down -v` removes the `postgres_data` volume (all data is
+lost), so the next `docker compose up --build` boots an empty Postgres and
+runs every migration from scratch:
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
 ### Option B: Local, without Docker
 
-Requires [uv](https://docs.astral.sh/uv/) (or plain Python 3.11+).
+Requires [uv](https://docs.astral.sh/uv/) (or plain Python 3.12+).
 
 ```bash
 cd backend
@@ -86,8 +101,13 @@ App: http://localhost:8000
 Migrations run automatically on `docker compose up`, but after adding models:
 
 ```bash
-docker compose exec backend python manage.py makemigrations   # generate migration
-docker compose exec backend python manage.py migrate         # apply migrations
+docker compose exec web python manage.py makemigrations   # generate migration
+docker compose exec web python manage.py migrate         # apply migrations
+
+docker compose exec web python manage.py check            # sanity-check the project
+docker compose exec web python manage.py createsuperuser  # create an admin login
+docker compose exec web python manage.py shell            # interactive Django shell
+docker compose exec web python manage.py test             # run tests
 ```
 
 For package sync issues run the following command
@@ -100,7 +120,7 @@ Open a shell inside the container (you land in `/app` with the venv on PATH;
 exit with `exit` or Ctrl+D):
 
 ```bash
-docker compose exec -it backend bash
+docker compose exec -it web bash
 ```
 
 Then any `python manage.py ...` command works directly, e.g. `createsuperuser`,
@@ -109,7 +129,7 @@ Then any `python manage.py ...` command works directly, e.g. `createsuperuser`,
 Follow server logs (`Ctrl+C` stops following, not the container):
 
 ```bash
-docker compose logs -f backend
+docker compose logs -f web
 ```
 
 ### Local (no Docker)
@@ -117,11 +137,11 @@ docker compose logs -f backend
 <!-- Run from `backend/` (prefix with `uv run` if not in an activated venv): -->
 
 ```bash
-docker compose exec backend python manage.py check            # sanity-check the project
-docker compose exec backend python manage.py migrate          # apply database migrations
-docker compose exec backend python manage.py createsuperuser  # create an admin login
-docker compose exec backend python manage.py shell            # interactive Django shell
-docker compose exec backend python manage.py test             # run tests
+python manage.py check            # sanity-check the project
+python manage.py migrate          # apply database migrations
+python manage.py createsuperuser  # create an admin login
+python manage.py shell            # interactive Django shell
+python manage.py test             # run tests
 ```
 
 Admin site: http://localhost:8000/admin/
@@ -136,6 +156,7 @@ endpoints go through Django REST Framework — add an app with
 ## Production checklist
 
 - Set a real `DJANGO_SECRET_KEY` in the environment (not the `.env` dev key).
+- Set `DATABASE_URL`
 - `DJANGO_DEBUG=false`
 - Set `DJANGO_ALLOWED_HOSTS` to your real domain(s).
 - Serve with a production WSGI/ASGI server (gunicorn/uvicorn), not
